@@ -11,9 +11,11 @@ import {
   Star,
   Package,
   CheckCircle2,
-  Clock,
   AlertCircle,
   HardDrive,
+  Crown,
+  PauseCircle,
+  PlayCircle,
 } from "lucide-react";
 import { Product } from "@/types/product";
 import {
@@ -24,6 +26,8 @@ import {
   formatPrice,
   getApiBaseUrl,
   resolveImagePreviewUrl,
+  setHeroProduct,
+  togglePauseProduct,
   updateProduct,
 } from "@/lib/api";
 import LoginGate from "./LoginGate";
@@ -54,6 +58,8 @@ export default function AdminDashboard() {
 
   const [deletingTarget, setDeletingTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [settingHeroId, setSettingHeroId] = useState<string | null>(null);
+  const [togglingPauseId, setTogglingPauseId] = useState<string | null>(null);
 
   const [toast, setToast] = useState<{ type: "ok" | "err"; message: string } | null>(
     null
@@ -133,7 +139,14 @@ export default function AdminDashboard() {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       if (categoryFilter !== "all" && p.category !== categoryFilter) return false;
-      if (stockFilter !== "all" && p.stockStatus !== stockFilter) return false;
+      if (stockFilter === "paused" && !p.isPaused) return false;
+      if (stockFilter === "active" && p.isPaused) return false;
+      if (
+        (stockFilter === "in_stock" || stockFilter === "made_to_order") &&
+        p.stockStatus !== stockFilter
+      ) {
+        return false;
+      }
       if (q) {
         const hay = `${p.name} ${p.slug} ${p.category} ${p.tagline}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -145,8 +158,8 @@ export default function AdminDashboard() {
   const stats = useMemo(() => {
     return {
       total: products.length,
-      inStock: products.filter((p) => p.stockStatus === "in_stock").length,
-      madeToOrder: products.filter((p) => p.stockStatus === "made_to_order").length,
+      inStock: products.filter((p) => p.stockStatus === "in_stock" && !p.isPaused).length,
+      paused: products.filter((p) => p.isPaused).length,
       featured: products.filter((p) => p.featured).length,
     };
   }, [products]);
@@ -159,12 +172,20 @@ export default function AdminDashboard() {
       if (isEdit && editingProduct) {
         const updated = await updateProduct(editingProduct.id, product, adminKey);
         setProducts((prev) =>
-          prev.map((item) => (item.id === editingProduct.id ? updated : item))
+          prev.map((item) => {
+            if (item.id === editingProduct.id) return updated;
+            return updated.isHero ? { ...item, isHero: false } : item;
+          })
         );
         showToast("ok", `Producto "${updated.name}" actualizado.`);
       } else {
         const created = await createProduct(product, adminKey);
-        setProducts((prev) => [created, ...prev]);
+        setProducts((prev) => [
+          created,
+          ...prev.map((item) =>
+            created.isHero ? { ...item, isHero: false } : item
+          ),
+        ]);
         showToast("ok", `Producto "${created.name}" creado.`);
       }
       setFormOpen(false);
@@ -175,6 +196,58 @@ export default function AdminDashboard() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSetHero(product: Product) {
+    if (!adminKey) return;
+    setSettingHeroId(product.id);
+    try {
+      const updated = await setHeroProduct(product.id, adminKey);
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === updated.id ? updated : { ...item, isHero: false }
+        )
+      );
+      showToast(
+        "ok",
+        `"${updated.name}" ahora es el producto principal de la portada.`
+      );
+    } catch (err) {
+      showToast(
+        "err",
+        err instanceof Error
+          ? err.message
+          : "No se pudo fijar el producto principal."
+      );
+    } finally {
+      setSettingHeroId(null);
+    }
+  }
+
+  async function handleTogglePause(product: Product) {
+    if (!adminKey) return;
+    setTogglingPauseId(product.id);
+    try {
+      const updated = await togglePauseProduct(product.id, adminKey);
+      setProducts((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      showToast(
+        "ok",
+        updated.isPaused
+          ? `"${updated.name}" pausado (oculto en la tienda).`
+          : `"${updated.name}" reactivado (visible en la tienda).`
+      );
+    } catch (err) {
+      showToast(
+        "err",
+        err instanceof Error
+          ? err.message
+          : "No se pudo cambiar el estado de pausa."
+      );
+    } finally {
+      setTogglingPauseId(null);
     }
   }
 
@@ -371,11 +444,11 @@ export default function AdminDashboard() {
           </div>
           <div className="p-4 rounded-2xl bg-[#141418] border border-white/10">
             <div className="flex items-center justify-between text-neutral-400 text-xs font-mono uppercase">
-              <span>Por Pedido</span>
-              <Clock className="w-4 h-4 text-sky-400" />
+              <span>Pausados</span>
+              <PauseCircle className="w-4 h-4 text-neutral-400" />
             </div>
             <p className="text-2xl font-extrabold text-white mt-2">
-              {stats.madeToOrder}
+              {stats.paused}
             </p>
           </div>
           <div className="p-4 rounded-2xl bg-[#141418] border border-white/10">
@@ -416,12 +489,14 @@ export default function AdminDashboard() {
           </select>
 
           <select
-            aria-label="Filtrar por estado de stock"
+            aria-label="Filtrar por estado"
             value={stockFilter}
             onChange={(e) => setStockFilter(e.target.value)}
             className="rounded-xl bg-[#141418] border border-white/10 px-3.5 py-2.5 text-sm text-neutral-200 focus:outline-none focus:border-amber-500"
           >
-            <option value="all">Todo el stock</option>
+            <option value="all">Todos los estados</option>
+            <option value="active">Activos (visibles)</option>
+            <option value="paused">Pausados (ocultos)</option>
             <option value="in_stock">En Stock</option>
             <option value="made_to_order">Por Pedido</option>
           </select>
@@ -497,7 +572,9 @@ export default function AdminDashboard() {
                 filteredProducts.map((product) => (
                   <tr
                     key={product.id}
-                    className="hover:bg-white/[0.02] transition-colors"
+                    className={`hover:bg-white/[0.02] transition-colors ${
+                      product.isPaused ? "opacity-60" : ""
+                    }`}
                   >
                     <th scope="row" className="py-3.5 px-4 font-normal text-left">
                       <div className="flex items-center gap-3 min-w-0">
@@ -506,7 +583,9 @@ export default function AdminDashboard() {
                           <img
                             src={resolveImagePreviewUrl(product.image)}
                             alt={product.name}
-                            className="w-11 h-11 rounded-xl object-cover bg-[#0c0c0e] border border-white/10 shrink-0"
+                            className={`w-11 h-11 rounded-xl object-cover bg-[#0c0c0e] border border-white/10 shrink-0 ${
+                              product.isPaused ? "grayscale" : ""
+                            }`}
                           />
                         ) : (
                           <div className="w-11 h-11 rounded-xl bg-[#0c0c0e] border border-white/10 shrink-0 flex items-center justify-center text-neutral-600 text-[10px] font-mono">
@@ -514,10 +593,22 @@ export default function AdminDashboard() {
                           </div>
                         )}
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-semibold text-white truncate">
                               {product.name}
                             </span>
+                            {product.isPaused && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-neutral-700/60 text-neutral-300 border border-white/15 shrink-0">
+                                <PauseCircle className="w-3 h-3" />
+                                Pausado
+                              </span>
+                            )}
+                            {product.isHero && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                                <Crown className="w-3 h-3" />
+                                Hero
+                              </span>
+                            )}
                             {product.featured && (
                               <Star
                                 className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0"
@@ -579,6 +670,50 @@ export default function AdminDashboard() {
 
                     <td data-label="Acciones" className="py-3.5 px-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={togglingPauseId === product.id}
+                          onClick={() => handleTogglePause(product)}
+                          title={
+                            product.isPaused
+                              ? "Reactivar producto (volver a mostrar en la tienda)"
+                              : "Pausar producto (ocultar de la tienda sin eliminarlo)"
+                          }
+                          aria-label={
+                            product.isPaused
+                              ? `Reactivar ${product.name}`
+                              : `Pausar ${product.name}`
+                          }
+                          className={`p-2 rounded-xl border transition-colors ${
+                            product.isPaused
+                              ? "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/30"
+                              : "bg-white/5 hover:bg-neutral-500/20 text-neutral-400 hover:text-white border-white/10"
+                          }`}
+                        >
+                          {product.isPaused ? (
+                            <PlayCircle className="w-4 h-4" />
+                          ) : (
+                            <PauseCircle className="w-4 h-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={settingHeroId === product.id || product.isHero}
+                          onClick={() => handleSetHero(product)}
+                          title={
+                            product.isHero
+                              ? "Producto principal actual en portada"
+                              : "Fijar como producto principal (Hero) en portada"
+                          }
+                          aria-label={`Fijar ${product.name} como principal en portada`}
+                          className={`p-2 rounded-xl border transition-colors ${
+                            product.isHero
+                              ? "bg-amber-500/20 text-amber-300 border-amber-500/40 cursor-default"
+                              : "bg-white/5 hover:bg-amber-500/20 text-neutral-400 hover:text-amber-300 border-white/10"
+                          }`}
+                        >
+                          <Crown className="w-4 h-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {

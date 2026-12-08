@@ -553,7 +553,7 @@ export default function ProductFormDialog({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-center">
                 <label className="flex items-center gap-3 p-3 rounded-xl bg-[#0c0c0e] border border-white/10 cursor-pointer">
                   <input
                     type="checkbox"
@@ -563,6 +563,30 @@ export default function ProductFormDialog({
                   />
                   <span className="text-sm font-medium text-white">
                     Producto Destacado
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-3 p-3 rounded-xl bg-[#0c0c0e] border border-amber-500/30 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.isHero)}
+                    onChange={(e) => updateField("isHero", e.target.checked)}
+                    className="w-4 h-4 accent-amber-500 rounded"
+                  />
+                  <span className="text-sm font-medium text-amber-300">
+                    Principal (Portada Hero)
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-3 p-3 rounded-xl bg-[#0c0c0e] border border-white/15 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.isPaused)}
+                    onChange={(e) => updateField("isPaused", e.target.checked)}
+                    className="w-4 h-4 accent-neutral-400 rounded"
+                  />
+                  <span className="text-sm font-medium text-neutral-300">
+                    Pausar (oculto en web)
                   </span>
                 </label>
 

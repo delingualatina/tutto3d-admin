@@ -43,6 +43,8 @@ export interface Product {
   stockStatus: "in_stock" | "made_to_order";
   stockText: string;
   featured: boolean;
+  isHero?: boolean;
+  isPaused?: boolean;
   rating: number;
   reviewsCount: number;
   createdAt?: string;
@@ -144,6 +146,8 @@ export function createEmptyProduct(): Product {
     stockStatus: "in_stock",
     stockText: "En Stock (Entrega Inmediata)",
     featured: false,
+    isHero: false,
+    isPaused: false,
     rating: 5.0,
     reviewsCount: 0,
   };

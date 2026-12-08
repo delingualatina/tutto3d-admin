@@ -60,7 +60,9 @@ export async function checkHealth(): Promise<{ status: string; database: string 
 }
 
 export async function fetchProducts(): Promise<Product[]> {
-  const res = await fetch(`${getApiBaseUrl()}/api/products`, { cache: "no-store" });
+  const res = await fetch(`${getApiBaseUrl()}/api/products?includePaused=true`, {
+    cache: "no-store",
+  });
   return handleResponse<Product[]>(res);
 }
 
@@ -100,6 +102,38 @@ export async function deleteProduct(id: string, adminKey: string): Promise<void>
     },
   });
   return handleResponse<void>(res);
+}
+
+export async function setHeroProduct(
+  id: string,
+  adminKey: string
+): Promise<Product> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/products/${encodeURIComponent(id)}/set-hero`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${adminKey}`,
+      },
+    }
+  );
+  return handleResponse<Product>(res);
+}
+
+export async function togglePauseProduct(
+  id: string,
+  adminKey: string
+): Promise<Product> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/products/${encodeURIComponent(id)}/toggle-pause`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${adminKey}`,
+      },
+    }
+  );
+  return handleResponse<Product>(res);
 }
 
 export function formatPrice(price: number, currency = "ARS"): string {
