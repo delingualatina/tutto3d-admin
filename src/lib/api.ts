@@ -1,4 +1,4 @@
-import { Product } from "@/types/product";
+import { Product, StorageFile, StorageListResponse } from "@/types/product";
 
 export function getApiBaseUrl(): string {
   const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
@@ -106,4 +106,56 @@ export function formatPrice(price: number, currency = "ARS"): string {
     currency,
     maximumFractionDigits: 0,
   }).format(price);
+}
+
+export async function fetchStorageFiles(
+  adminKey: string
+): Promise<StorageListResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/storage/files`, {
+    headers: {
+      Authorization: `Bearer ${adminKey}`,
+    },
+    cache: "no-store",
+  });
+  return handleResponse<StorageListResponse>(res);
+}
+
+export async function uploadStorageFile(
+  file: File,
+  adminKey: string
+): Promise<StorageFile> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch(`${getApiBaseUrl()}/api/storage/upload`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${adminKey}`,
+    },
+    body: formData,
+  });
+  return handleResponse<StorageFile>(res);
+}
+
+export async function deleteStorageFile(
+  name: string,
+  adminKey: string
+): Promise<void> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/storage/files/${encodeURIComponent(name)}`,
+    {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${adminKey}`,
+      },
+    }
+  );
+  return handleResponse<void>(res);
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }

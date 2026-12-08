@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
+  HardDrive,
 } from "lucide-react";
 import { Product } from "@/types/product";
 import {
@@ -28,12 +29,14 @@ import {
 import LoginGate from "./LoginGate";
 import ProductFormDialog from "./ProductFormDialog";
 import ConfirmDeleteDialog from "./ConfirmDeleteDialog";
+import StorageManager from "./StorageManager";
 
 const SESSION_KEY = "tutto3d_admin_key";
 
 export default function AdminDashboard() {
   const [adminKey, setAdminKey] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [activeTab, setActiveTab] = useState<"products" | "storage">("products");
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
@@ -230,6 +233,36 @@ export default function AdminDashboard() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <nav
+              aria-label="Secciones del panel"
+              className="hidden sm:flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10"
+            >
+              <button
+                type="button"
+                onClick={() => setActiveTab("products")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  activeTab === "products"
+                    ? "bg-amber-600 text-white"
+                    : "text-neutral-300 hover:text-white"
+                }`}
+              >
+                <Package className="w-3.5 h-3.5" />
+                <span>Productos</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("storage")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  activeTab === "storage"
+                    ? "bg-amber-600 text-white"
+                    : "text-neutral-300 hover:text-white"
+                }`}
+              >
+                <HardDrive className="w-3.5 h-3.5" />
+                <span>Storage</span>
+              </button>
+            </nav>
+
             <button
               type="button"
               onClick={loadProducts}
@@ -242,6 +275,7 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={() => {
+                setActiveTab("products");
                 setEditingProduct(null);
                 setFormError(null);
                 setFormOpen(true);
@@ -266,6 +300,34 @@ export default function AdminDashboard() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {/* Mobile Section Switcher */}
+        <div className="flex sm:hidden items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("products")}
+            className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
+              activeTab === "products"
+                ? "bg-amber-600 text-white border-amber-500"
+                : "bg-[#141418] text-neutral-300 border-white/10"
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>Productos</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("storage")}
+            className={`flex-1 inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
+              activeTab === "storage"
+                ? "bg-amber-600 text-white border-amber-500"
+                : "bg-[#141418] text-neutral-300 border-white/10"
+            }`}
+          >
+            <HardDrive className="w-4 h-4" />
+            <span>Storage</span>
+          </button>
+        </div>
+
         {/* Live Toast Region */}
         <div aria-live="polite" className="fixed bottom-5 right-5 z-50">
           {toast && (
@@ -285,6 +347,11 @@ export default function AdminDashboard() {
             </div>
           )}
         </div>
+
+        {activeTab === "storage" ? (
+          <StorageManager adminKey={adminKey} onNotify={showToast} />
+        ) : (
+          <>
 
         {/* Stats Row */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -540,10 +607,13 @@ export default function AdminDashboard() {
             </tbody>
           </table>
         </div>
+          </>
+        )}
       </main>
 
       <ProductFormDialog
         open={formOpen}
+        adminKey={adminKey}
         initialProduct={editingProduct}
         saving={saving}
         error={formError}

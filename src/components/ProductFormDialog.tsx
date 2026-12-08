@@ -1,18 +1,35 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { X, Plus, Trash2, Image as ImageIcon, Palette, Save } from "lucide-react";
+import {
+  X,
+  Plus,
+  Trash2,
+  Image as ImageIcon,
+  Palette,
+  Save,
+  Upload,
+  HardDrive,
+  RefreshCw,
+  Check,
+} from "lucide-react";
 import {
   MaterialFinish,
   PRESET_CATEGORIES,
   Product,
+  StorageFile,
   createEmptyProduct,
   slugify,
 } from "@/types/product";
-import { resolveImagePreviewUrl } from "@/lib/api";
+import {
+  fetchStorageFiles,
+  resolveImagePreviewUrl,
+  uploadStorageFile,
+} from "@/lib/api";
 
 interface ProductFormDialogProps {
   open: boolean;
+  adminKey: string;
   initialProduct: Product | null; // null = create mode
   saving: boolean;
   error: string | null;
@@ -22,6 +39,7 @@ interface ProductFormDialogProps {
 
 export default function ProductFormDialog({
   open,
+  adminKey,
   initialProduct,
   saving,
   error,
@@ -29,11 +47,25 @@ export default function ProductFormDialog({
   onSave,
 }: ProductFormDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const mainFileInputRef = useRef<HTMLInputElement>(null);
+  const galleryFileInputRef = useRef<HTMLInputElement>(null);
   const isEdit = initialProduct !== null;
 
   const [form, setForm] = useState<Product>(createEmptyProduct());
   const [slugTouched, setSlugTouched] = useState(false);
   const [newGalleryUrl, setNewGalleryUrl] = useState("");
+
+  // Storage upload & picker state
+  const [uploadingTarget, setUploadingTarget] = useState<"main" | "gallery" | null>(
+    null
+  );
+  const [storagePickerTarget, setStoragePickerTarget] = useState<
+    "main" | "gallery" | null
+  >(null);
+  const [storageFiles, setStorageFiles] = useState<StorageFile[]>([]);
+  const [storageConfigured, setStorageConfigured] = useState<boolean | null>(null);
+  const [loadingStorage, setLoadingStorage] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -58,8 +90,100 @@ export default function ProductFormDialog({
         setSlugTouched(false);
       }
       setNewGalleryUrl("");
+      setStoragePickerTarget(null);
+      setMediaError(null);
     }
   }, [open, initialProduct]);
+
+  async function openStoragePicker(target: "main" | "gallery") {
+    if (storagePickerTarget === target) {
+      setStoragePickerTarget(null);
+      return;
+    }
+    setStoragePickerTarget(target);
+    setMediaError(null);
+    setLoadingStorage(true);
+    try {
+      const res = await fetchStorageFiles(adminKey);
+      setStorageConfigured(res.configured);
+      setStorageFiles(res.files || []);
+    } catch (err) {
+      setMediaError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo cargar Supabase Storage."
+      );
+    } finally {
+      setLoadingStorage(false);
+    }
+  }
+
+  async function handleDeviceUpload(
+    files: FileList | null,
+    target: "main" | "gallery"
+  ) {
+    if (!files || files.length === 0) return;
+    setUploadingTarget(target);
+    setMediaError(null);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of Array.from(files)) {
+        const uploaded = await uploadStorageFile(file, adminKey);
+        uploadedUrls.push(uploaded.url);
+        setStorageFiles((prev) => [uploaded, ...prev]);
+      }
+
+      if (target === "main" && uploadedUrls[0]) {
+        setForm((prev) => ({
+          ...prev,
+          image: uploadedUrls[0],
+          galleryImages: prev.galleryImages.includes(uploadedUrls[0])
+            ? prev.galleryImages
+            : [uploadedUrls[0], ...prev.galleryImages],
+        }));
+      } else if (target === "gallery") {
+        setForm((prev) => ({
+          ...prev,
+          image: prev.image || uploadedUrls[0] || "",
+          galleryImages: [
+            ...prev.galleryImages,
+            ...uploadedUrls.filter((u) => !prev.galleryImages.includes(u)),
+          ],
+        }));
+      }
+    } catch (err) {
+      setMediaError(
+        err instanceof Error
+          ? err.message
+          : "Error al subir la imagen a Supabase Storage."
+      );
+    } finally {
+      setUploadingTarget(null);
+      if (mainFileInputRef.current) mainFileInputRef.current.value = "";
+      if (galleryFileInputRef.current) galleryFileInputRef.current.value = "";
+    }
+  }
+
+  function handleSelectFromStorage(url: string) {
+    if (storagePickerTarget === "main") {
+      setForm((prev) => ({
+        ...prev,
+        image: url,
+        galleryImages: prev.galleryImages.includes(url)
+          ? prev.galleryImages
+          : [url, ...prev.galleryImages],
+      }));
+      setStoragePickerTarget(null);
+    } else if (storagePickerTarget === "gallery") {
+      setForm((prev) => ({
+        ...prev,
+        image: prev.image || url,
+        galleryImages: prev.galleryImages.includes(url)
+          ? prev.galleryImages
+          : [...prev.galleryImages, url],
+      }));
+    }
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -479,13 +603,57 @@ export default function ProductFormDialog({
             <section className="space-y-4 pt-4 border-t border-white/10">
               <h2 className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400 flex items-center gap-2">
                 <ImageIcon className="w-3.5 h-3.5" />
-                3. Imágenes
+                3. Imágenes (Dispositivo / Supabase Storage / URL)
               </h2>
+
+              {mediaError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-red-500/10 border border-red-500/30 px-3.5 py-2.5 text-xs text-red-300"
+                >
+                  {mediaError}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-start">
-                <div className="md:col-span-3">
+                <div className="md:col-span-3 space-y-2.5">
                   <label htmlFor="prod-image" className={labelClass}>
-                    Imagen Principal (URL o ruta /images/...)
+                    Imagen Principal
                   </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={uploadingTarget !== null}
+                      onClick={() => mainFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors disabled:opacity-50"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingTarget === "main"
+                          ? "Subiendo..."
+                          : "Subir desde dispositivo"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openStoragePicker("main")}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                        storagePickerTarget === "main"
+                          ? "bg-amber-600 text-white border-amber-500"
+                          : "bg-white/5 hover:bg-white/10 text-neutral-200 border-white/15"
+                      }`}
+                    >
+                      <HardDrive className="w-3.5 h-3.5" />
+                      <span>Elegir desde Storage</span>
+                    </button>
+                    <input
+                      ref={mainFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                      className="hidden"
+                      onChange={(e) => handleDeviceUpload(e.target.files, "main")}
+                    />
+                  </div>
                   <input
                     id="prod-image"
                     type="text"
@@ -511,14 +679,138 @@ export default function ProductFormDialog({
                 </div>
               </div>
 
-              <div>
-                <span className={labelClass}>Galería de Imágenes</span>
-                <div className="flex gap-2 mb-2.5">
+              {/* Inline Storage Picker Drawer */}
+              {storagePickerTarget && (
+                <div className="rounded-2xl bg-[#0c0c0e] border border-amber-500/30 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-mono text-amber-300 font-semibold">
+                      {storagePickerTarget === "main"
+                        ? "Seleccioná una imagen de Supabase Storage como Imagen Principal:"
+                        : "Hacé clic en imágenes de Supabase Storage para agregarlas a la Galería:"}
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openStoragePicker(storagePickerTarget)}
+                        className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10"
+                        title="Cerrar selector"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {loadingStorage ? (
+                    <div className="py-6 text-center text-xs text-neutral-400 flex items-center justify-center gap-2">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Cargando bucket...</span>
+                    </div>
+                  ) : storageConfigured === false ? (
+                    <p className="text-xs text-amber-200/80 py-2">
+                      Configurá{" "}
+                      <code className="font-mono bg-white/10 px-1 rounded">
+                        SUPABASE_URL
+                      </code>{" "}
+                      y{" "}
+                      <code className="font-mono bg-white/10 px-1 rounded">
+                        SUPABASE_SERVICE_ROLE_KEY
+                      </code>{" "}
+                      en Render para habilitar Supabase Storage.
+                    </p>
+                  ) : storageFiles.length === 0 ? (
+                    <p className="text-xs text-neutral-500 py-4 text-center">
+                      No hay imágenes en el bucket todavía. Usá &ldquo;Subir desde
+                      dispositivo&rdquo; para cargar la primera.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5 max-h-56 overflow-y-auto pr-1">
+                      {storageFiles.map((file) => {
+                        const isSelected =
+                          storagePickerTarget === "main"
+                            ? form.image === file.url
+                            : form.galleryImages.includes(file.url);
+                        return (
+                          <button
+                            key={file.name}
+                            type="button"
+                            onClick={() => handleSelectFromStorage(file.url)}
+                            className={`relative group aspect-square rounded-xl overflow-hidden border transition-all ${
+                              isSelected
+                                ? "border-amber-400 ring-2 ring-amber-400/40"
+                                : "border-white/10 hover:border-amber-500/60"
+                            }`}
+                            title={file.name}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={file.url}
+                              alt={file.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                            {isSelected && (
+                              <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-amber-500 text-black flex items-center justify-center">
+                                <Check className="w-3 h-3" />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className={labelClass + " mb-0"}>
+                    Galería de Imágenes ({form.galleryImages.length})
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={uploadingTarget !== null}
+                      onClick={() => galleryFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-colors disabled:opacity-50"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingTarget === "gallery"
+                          ? "Subiendo..."
+                          : "Subir fotos"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openStoragePicker("gallery")}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                        storagePickerTarget === "gallery"
+                          ? "bg-amber-600 text-white border-amber-500"
+                          : "bg-white/5 hover:bg-white/10 text-neutral-200 border-white/15"
+                      }`}
+                    >
+                      <HardDrive className="w-3.5 h-3.5" />
+                      <span>Desde Storage</span>
+                    </button>
+                    <input
+                      ref={galleryFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                      multiple
+                      className="hidden"
+                      onChange={(e) =>
+                        handleDeviceUpload(e.target.files, "gallery")
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={newGalleryUrl}
                     onChange={(e) => setNewGalleryUrl(e.target.value)}
-                    placeholder="Agregar URL a la galería..."
+                    placeholder="O pegar URL manualmente..."
                     className={`${inputClass} font-mono`}
                   />
                   <button
@@ -535,14 +827,22 @@ export default function ProductFormDialog({
                     {form.galleryImages.map((url, idx) => (
                       <li
                         key={`${url}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#0c0c0e] border border-white/10 text-xs font-mono text-neutral-300"
+                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[#0c0c0e] border border-white/10 text-xs font-mono text-neutral-300"
                       >
-                        <span className="truncate">{url}</span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={resolveImagePreviewUrl(url)}
+                            alt={`Galería ${idx + 1}`}
+                            className="w-8 h-8 rounded-lg object-cover border border-white/10 shrink-0"
+                          />
+                          <span className="truncate">{url}</span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => removeGalleryImage(idx)}
                           aria-label={`Quitar imagen ${idx + 1}`}
-                          className="text-neutral-500 hover:text-red-400 p-1"
+                          className="text-neutral-500 hover:text-red-400 p-1 shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

@@ -62,7 +62,45 @@ export const PRESET_CATEGORIES = [
     value: "DecoVerde 3D (Natura, Kokedamas y 3D)",
     short: "DecoVerde 3D",
   },
+  {
+    value: "Decoración y Esculturas 3D",
+    short: "Deco 3D",
+  },
+  {
+    value: "Organizadores y Escritorio 3D",
+    short: "Escritorio 3D",
+  },
+  {
+    value: "Accesorios Tech y Soportes 3D",
+    short: "Tech 3D",
+  },
+  {
+    value: "Arte y Coleccionables 3D",
+    short: "Coleccionables 3D",
+  },
+  {
+    value: "Hogar y Cocina 3D",
+    short: "Hogar 3D",
+  },
+  {
+    value: "Prototipos y Pedidos a Medida",
+    short: "A Medida 3D",
+  },
 ] as const;
+
+export interface StorageFile {
+  name: string;
+  url: string;
+  size: number;
+  mimeType?: string;
+  updatedAt?: string;
+}
+
+export interface StorageListResponse {
+  configured: boolean;
+  bucket: string;
+  files: StorageFile[];
+}
 
 export function createEmptyProduct(): Product {
   return {
