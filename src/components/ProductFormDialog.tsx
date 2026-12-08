@@ -386,7 +386,7 @@ export default function ProductFormDialog({
                     id="prod-slug"
                     type="text"
                     required
-                    pattern="[a-z0-9-]+"
+                    pattern="[a-z0-9\-]+"
                     aria-describedby="slug-hint"
                     value={form.slug}
                     onChange={(e) => {
