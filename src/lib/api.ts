@@ -10,7 +10,9 @@ export function resolveImagePreviewUrl(imagePath: string): string {
   if (/^https?:\/\//i.test(imagePath) || imagePath.startsWith("data:")) {
     return imagePath;
   }
-  const storefront = (process.env.NEXT_PUBLIC_STOREFRONT_URL || "").replace(/\/+$/, "");
+  const storefront = (
+    process.env.NEXT_PUBLIC_STOREFRONT_URL || "https://tutto3d.vercel.app"
+  ).replace(/\/+$/, "");
   if (storefront && imagePath.startsWith("/")) {
     return `${storefront}${imagePath}`;
   }
